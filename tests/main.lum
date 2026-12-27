@@ -1,0 +1,139 @@
+use io::println
+use sys::chr
+use json::valid, kind, kind_at, type_of, get, get_str, get_str_or, get_int, get_int_or, get_f64, get_bool, has, array_len, object_len, keys, elements, members, array_strings, array_ints, array_f64s, array_bools, array_raw, object, object_raw, pretty, compact, quote, unescape, escape, array_string, array_int, array_bool, boolean, num, parse_int
+
+fn check(got: string, want: string, tag: string) i32 {
+    if got != want {
+        println($"FAIL {tag}: got [{got}] want [{want}]")
+        assert(false, tag)
+    }
+    back 0
+}
+
+fn main() i32 {
+    let s: string = "{\"name\":\"Lumina\",\"ver\":\"1.4.0\",\"port\":8080,\"ratio\":1.5,\"ok\":true,\"off\":false,\"none\":null,\"tags\":[\"a\",\"b c\",\"\"],\"nums\":[1,2,3],\"floats\":[0.5,2.25],\"flags\":[true,false,true],\"empty\":[],\"obj\":{},\"nested\":{\"user\":{\"name\":\"hc\",\"skills\":[\"cpp\",\"rust\"]},\"a.b\":\"dot\"},\"a/b\":{\"~key\":7},\"items\":[{\"id\":1},{\"id\":2}],\"msg\":\"say \\\"hi\\\"\",\"wide\":\"\\u4e2d\\u6587\"}"
+
+    assert(valid(s), "valid doc")
+    assert(not valid("{"), "invalid brace")
+    assert(not valid("{\"a\":}"), "invalid value")
+    assert(valid("[1,2,3]"), "valid root array")
+    assert(kind(s) == 4, "kind object")
+    assert(kind_at(s, "") == 4, "kind_at root")
+    assert(kind_at(s, "tags") == 3, "kind_at array")
+    assert(kind_at(s, "missing") == 0, "kind_at missing")
+    check(type_of(s, "name"), "string", "type string")
+    check(type_of(s, "port"), "number", "type number")
+    check(type_of(s, "ok"), "boolean", "type boolean")
+    check(type_of(s, "off"), "boolean", "type boolean false")
+    check(type_of(s, "none"), "null", "type null")
+    check(type_of(s, "tags"), "array", "type array")
+    check(type_of(s, "nested"), "object", "type object")
+    check(type_of(s, "missing"), "missing", "type missing")
+
+    check(get_str(s, "name"), "Lumina", "dot name")
+    check(get_str(s, "nested.user.name"), "hc", "dot nested")
+    check(get_str(s, "nested.user.skills.1"), "rust", "dot nested array")
+    assert(get_int(s, "items.1.id") == 2, "dot array object")
+    check(get_str(s, "tags.1"), "b c", "dot spaced string")
+    check(get_str(s, "msg"), "say \"hi\"", "escaped quotes")
+    check(get_str(s, "wide"), "中文", "unicode escape")
+    check(get_str(s, "/name"), "Lumina", "pointer name")
+    check(get_str(s, "/nested/user/skills/0"), "cpp", "pointer nested array")
+    check(get_str(s, "/nested/a.b"), "dot", "pointer dotted key")
+    assert(get_int(s, "/a~1b/~0key") == 7, "pointer escaped key")
+    assert(get_int(s, "port") == 8080, "int")
+    assert(get_int_or(s, "nope", 99) == 99, "int_or default")
+    assert(get_int_or(s, "none", 99) == 99, "int_or null")
+    assert(get_int_or(s, "port", 99) == 8080, "int_or value")
+    assert(get_f64(s, "ratio") == 1.5, "f64")
+    assert(get_bool(s, "ok"), "bool true")
+    assert(not get_bool(s, "off"), "bool false")
+    assert(not get_bool(s, "none"), "bool null")
+    check(get_str(s, "none"), "", "str null")
+    check(get_str_or(s, "none", "fallback"), "fallback", "str_or null")
+    check(get_str_or(s, "nope", "fallback"), "fallback", "str_or missing")
+    check(get_str_or(s, "name", "fallback"), "Lumina", "str_or value")
+    assert(has(s, "none"), "has null")
+    assert(has(s, "tags.2"), "has empty string element")
+    assert(not has(s, "nope"), "has missing")
+    assert(not has(s, "tags.9"), "has out of range")
+    check(get(s, "nope.x"), "", "get missing")
+    check(get(s, "/nested/nope"), "", "get pointer missing")
+    assert(get("[1,2,3]", "1") == "2", "root array get")
+    assert(get_int("[1,2,3]", "2") == 3, "root array int")
+    assert(get("{\"a\":1", "a") == "", "invalid get")
+    assert(not has("{\"a\":1", "a"), "invalid has")
+    assert(get_int("{\"a\":\"x\"}", "a") == 0, "int from string")
+
+    assert(array_len(s, "tags") == 3, "array len")
+    assert(array_len(s, "empty") == 0, "array len empty")
+    assert(array_len(s, "nested") == 0, "array len object")
+    assert(array_len(s, "missing") == 0, "array len missing")
+    assert(object_len(s, "nested.user") == 2, "object len")
+    assert(object_len(s, "obj") == 0, "object len empty")
+    assert(object_len(s, "tags") == 0, "object len array")
+
+    let ks: []string = keys(s, "nested.user")
+    assert(len(ks) == 2, "keys len")
+    check(ks[0], "name", "keys 0")
+    check(ks[1], "skills", "keys 1")
+    assert(len(keys(s, "obj")) == 0, "keys empty")
+
+    let es: []string = elements(s, "nums")
+    assert(len(es) == 3, "elements len")
+    check(es[0], "1", "elements 0")
+    check(es[2], "3", "elements 2")
+
+    let tags: []string = array_strings(s, "tags")
+    assert(len(tags) == 3, "array_strings len")
+    check(tags[0], "a", "array_strings 0")
+    check(tags[1], "b c", "array_strings 1")
+    check(tags[2], "", "array_strings 2")
+    let nums: []i32 = array_ints(s, "nums")
+    assert(len(nums) == 3 and nums[1] == 2, "array_ints")
+    let fl: []f64 = array_f64s(s, "floats")
+    assert(len(fl) == 2 and fl[0] == 0.5 and fl[1] == 2.25, "array_f64s")
+    let flg: []bool = array_bools(s, "flags")
+    assert(len(flg) == 3 and flg[0] and not flg[1] and flg[2], "array_bools")
+
+    let m: map = members(s, "nested.user")
+    check(m["name"], "\"hc\"", "members raw string")
+    check(m["skills"], "[\"cpp\",\"rust\"]", "members raw array")
+    let rebuilt: string = object_raw(m)
+    assert(valid(rebuilt), "object_raw valid")
+    check(get_str(rebuilt, "name"), "hc", "object_raw roundtrip")
+    check(get_str(rebuilt, "skills.0"), "cpp", "object_raw nested")
+
+    let sm: map = map_new()
+    sm["b"] = "2"
+    sm["a"] = "1"
+    sm["c"] = "x"
+    check(object(sm), "{\"a\":\"1\",\"b\":\"2\",\"c\":\"x\"}", "object sorted")
+    let rawm: map = map_new()
+    rawm["n"] = "1"
+    rawm["s"] = "\"z\""
+    rawm["o"] = "{\"k\":true}"
+    check(object_raw(rawm), "{\"n\":1,\"o\":{\"k\":true},\"s\":\"z\"}", "object_raw sorted")
+    check(array_raw([ "1", "\"x\"", "true", "[2]" ]), "[1,\"x\",true,[2]]", "array_raw")
+
+    let ugly: string = "{ \"a\" : [ 1 , 2 ] , \"b\" : { } , \"s\" : \"x y\" }"
+    let pretty_expected: string = "{\n  \"a\": [\n    1,\n    2\n  ],\n  \"b\": {},\n  \"s\": \"x y\"\n}"
+    check(pretty(ugly), pretty_expected, "pretty")
+    check(compact(pretty(ugly)), compact(ugly), "compact roundtrip")
+    check(compact(ugly), "{\"a\":[1,2],\"b\":{},\"s\":\"x y\"}", "compact")
+    check(pretty("{}"), "{}", "pretty empty object")
+    check(pretty("[]"), "[]", "pretty empty array")
+
+    check(quote("a\"b"), "\"a\\\"b\"", "quote")
+    check(unescape("a\\nb"), "a" + chr(10) + "b", "unescape newline")
+    check(escape("a\"b"), "a\\\"b", "escape")
+    check(array_string(["a", "b"]), "[\"a\",\"b\"]", "array_string")
+    check(array_int([1, 2]), "[1,2]", "array_int")
+    check(array_bool([true, false]), "[true,false]", "array_bool")
+    check(boolean(true), "true", "boolean")
+    check(num(42), "42", "num")
+    assert(parse_int("42") == 42, "parse_int")
+
+    println("json ok")
+    back 0
+}

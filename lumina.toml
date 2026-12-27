@@ -1,0 +1,12 @@
+[package]
+name = "json"
+version = "0.1.0"
+description = "JSON toolkit for LuminaLang: validate, query by path, inspect objects and arrays, build and pretty-print JSON."
+license = "Apache-2.0"
+authors = ["Lumina-hc"]
+tags = ["json", "parser", "config", "string", "utility"]
+
+[lib]
+modules = ["json"]
+
+[dependencies]

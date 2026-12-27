@@ -1,0 +1,939 @@
+use sys::byte_len as _blen
+use sys::slice as _slice
+use sys::ord as _ord
+use sys::json_escape as _escape
+use sys::json_unescape as _unescape
+use sys::json_quote as _quote
+use sys::json_valid as _valid
+use sys::json_type as _type
+use sys::json_parse_f64 as _parse_f64
+use sys::json_parse_int as _parse_int
+use sys::json_parse_bool as _parse_bool
+use strconv::itoa as _itoa
+use strconv::fstr as _fstr
+use strconv::atoi as _atoi
+use strings::replace as _replace
+use strings::repeat as _repeat
+use collections::sort_s as _sort_s
+
+fn escape(s: string) string {
+    back _escape(s)
+}
+
+fn unescape(s: string) string {
+    back _unescape(s)
+}
+
+fn quote(s: string) string {
+    back _quote(s)
+}
+
+fn valid(s: string) bool {
+    back _valid(s)
+}
+
+fn kind(s: string) i32 {
+    back _type(s)
+}
+
+fn parse_int(s: string) i32 {
+    back _parse_int(s)
+}
+
+fn parse_f64(s: string) f64 {
+    back _parse_f64(s)
+}
+
+fn parse_bool(s: string) i32 {
+    back _parse_bool(s)
+}
+
+fn num(v: i32) string {
+    back _itoa(v)
+}
+
+fn numf(v: f64) string {
+    back _fstr(v)
+}
+
+fn boolean(v: bool) string {
+    if v {
+        back "true"
+    }
+    back "false"
+}
+
+fn array_int(a: []i32) string {
+    let r: string = "["
+    let i: i32 = 0
+    let n: i32 = len(a)
+    while i < n {
+        if i > 0 {
+            r = r + ","
+        }
+        r = r + _itoa(a[i])
+        i = i + 1
+    }
+    back r + "]"
+}
+
+fn array_f64(a: []f64) string {
+    let r: string = "["
+    let i: i32 = 0
+    let n: i32 = len(a)
+    while i < n {
+        if i > 0 {
+            r = r + ","
+        }
+        r = r + _fstr(a[i])
+        i = i + 1
+    }
+    back r + "]"
+}
+
+fn array_bool(a: []bool) string {
+    let r: string = "["
+    let i: i32 = 0
+    let n: i32 = len(a)
+    while i < n {
+        if i > 0 {
+            r = r + ","
+        }
+        if a[i] {
+            r = r + "true"
+        } else {
+            r = r + "false"
+        }
+        i = i + 1
+    }
+    back r + "]"
+}
+
+fn array_string(a: []string) string {
+    let r: string = "["
+    let i: i32 = 0
+    let n: i32 = len(a)
+    while i < n {
+        if i > 0 {
+            r = r + ","
+        }
+        r = r + _quote(a[i])
+        i = i + 1
+    }
+    back r + "]"
+}
+
+fn array_raw(a: []string) string {
+    let r: string = "["
+    let i: i32 = 0
+    let n: i32 = len(a)
+    while i < n {
+        if i > 0 {
+            r = r + ","
+        }
+        r = r + a[i]
+        i = i + 1
+    }
+    back r + "]"
+}
+
+fn object(m: map) string {
+    let ks: []string = _sort_s(map_keys(m))
+    let r: string = "{"
+    let i: i32 = 0
+    let n: i32 = len(ks)
+    while i < n {
+        if i > 0 {
+            r = r + ","
+        }
+        let k: string = ks[i]
+        r = r + _quote(k) + ":" + _quote(m[k])
+        i = i + 1
+    }
+    back r + "}"
+}
+
+fn object_raw(m: map) string {
+    let ks: []string = _sort_s(map_keys(m))
+    let r: string = "{"
+    let i: i32 = 0
+    let n: i32 = len(ks)
+    while i < n {
+        if i > 0 {
+            r = r + ","
+        }
+        let k: string = ks[i]
+        r = r + _quote(k) + ":" + m[k]
+        i = i + 1
+    }
+    back r + "}"
+}
+
+fn _is_ws(c: string) bool {
+    if c == " " or c == "\t" or c == "\n" {
+        back true
+    }
+    if _ord(c) == 13 {
+        back true
+    }
+    back false
+}
+
+fn _skip_ws(s: string, i: i32) i32 {
+    let n: i32 = _blen(s)
+    let j: i32 = i
+    while j < n and _is_ws(_slice(s, j, j + 1)) {
+        j = j + 1
+    }
+    back j
+}
+
+fn _scan_string(s: string, i: i32) i32 {
+    let n: i32 = _blen(s)
+    let j: i32 = i + 1
+    while j < n {
+        let c: string = _slice(s, j, j + 1)
+        if c == "\\" {
+            j = j + 2
+        } elif c == "\"" {
+            back j + 1
+        } else {
+            j = j + 1
+        }
+    }
+    back 0 - 1
+}
+
+fn _scan_number(s: string, i: i32) i32 {
+    let n: i32 = _blen(s)
+    let j: i32 = i
+    if j < n and _slice(s, j, j + 1) == "-" {
+        j = j + 1
+    }
+    while j < n {
+        let o: i32 = _ord(_slice(s, j, j + 1))
+        if (o >= 48 and o <= 57) or o == 46 or o == 101 or o == 69 or o == 43 or o == 45 {
+            j = j + 1
+        } else {
+            back j
+        }
+    }
+    back j
+}
+
+fn _scan_value(s: string, i: i32) i32 {
+    let n: i32 = _blen(s)
+    let j: i32 = _skip_ws(s, i)
+    if j >= n {
+        back 0 - 1
+    }
+    let c: string = _slice(s, j, j + 1)
+    if c == "\"" {
+        back _scan_string(s, j)
+    }
+    if c == "t" {
+        if _slice(s, j, j + 4) == "true" {
+            back j + 4
+        }
+        back 0 - 1
+    }
+    if c == "f" {
+        if _slice(s, j, j + 5) == "false" {
+            back j + 5
+        }
+        back 0 - 1
+    }
+    if c == "n" {
+        if _slice(s, j, j + 4) == "null" {
+            back j + 4
+        }
+        back 0 - 1
+    }
+    if c == "{" {
+        let k: i32 = _skip_ws(s, j + 1)
+        if k < n and _slice(s, k, k + 1) == "}" {
+            back k + 1
+        }
+        while k < n {
+            let ks: i32 = _skip_ws(s, k)
+            if ks >= n or _slice(s, ks, ks + 1) != "\"" {
+                back 0 - 1
+            }
+            let ke: i32 = _scan_string(s, ks)
+            if ke < 0 {
+                back 0 - 1
+            }
+            let kc: i32 = _skip_ws(s, ke)
+            if kc >= n or _slice(s, kc, kc + 1) != ":" {
+                back 0 - 1
+            }
+            let ve: i32 = _scan_value(s, kc + 1)
+            if ve < 0 {
+                back 0 - 1
+            }
+            let ka: i32 = _skip_ws(s, ve)
+            if ka >= n {
+                back 0 - 1
+            }
+            let d: string = _slice(s, ka, ka + 1)
+            if d == "," {
+                k = ka + 1
+            } elif d == "}" {
+                back ka + 1
+            } else {
+                back 0 - 1
+            }
+        }
+        back 0 - 1
+    }
+    if c == "[" {
+        let k: i32 = _skip_ws(s, j + 1)
+        if k < n and _slice(s, k, k + 1) == "]" {
+            back k + 1
+        }
+        while k < n {
+            let ve: i32 = _scan_value(s, k)
+            if ve < 0 {
+                back 0 - 1
+            }
+            let ka: i32 = _skip_ws(s, ve)
+            if ka >= n {
+                back 0 - 1
+            }
+            let d: string = _slice(s, ka, ka + 1)
+            if d == "," {
+                k = ka + 1
+            } elif d == "]" {
+                back ka + 1
+            } else {
+                back 0 - 1
+            }
+        }
+        back 0 - 1
+    }
+    if c == "-" or (_ord(c) >= 48 and _ord(c) <= 57) {
+        back _scan_number(s, j)
+    }
+    back 0 - 1
+}
+
+fn _unescape_ptr(seg: string) string {
+    let r: string = _replace(seg, "~1", "/")
+    back _replace(r, "~0", "~")
+}
+
+fn _ptr_segments(p: string) []string {
+    let r: []string = []
+    let n: i32 = _blen(p)
+    let i: i32 = 1
+    let start: i32 = 1
+    while i <= n {
+        if i == n or _slice(p, i, i + 1) == "/" {
+            r = push(r, _unescape_ptr(_slice(p, start, i)))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    back r
+}
+
+fn _dot_segments(p: string) []string {
+    let r: []string = []
+    let n: i32 = _blen(p)
+    let i: i32 = 0
+    let start: i32 = 0
+    while i <= n {
+        if i == n or _slice(p, i, i + 1) == "." {
+            r = push(r, _slice(p, start, i))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    back r
+}
+
+fn _path_segments(p: string) []string {
+    let r: []string = []
+    if p == "" {
+        back r
+    }
+    if _slice(p, 0, 1) == "/" {
+        back _ptr_segments(p)
+    }
+    back _dot_segments(p)
+}
+
+fn _all_digits(s: string) bool {
+    let n: i32 = _blen(s)
+    if n == 0 {
+        back false
+    }
+    let i: i32 = 0
+    while i < n {
+        let o: i32 = _ord(_slice(s, i, i + 1))
+        if o < 48 or o > 57 {
+            back false
+        }
+        i = i + 1
+    }
+    back true
+}
+
+fn _walk(s: string, i: i32, segs: []string, idx: i32) i32 {
+    let n: i32 = _blen(s)
+    let j: i32 = _skip_ws(s, i)
+    if j >= n {
+        back 0 - 1
+    }
+    let c: string = _slice(s, j, j + 1)
+    let seg: string = segs[idx]
+    let last: bool = idx == len(segs) - 1
+    if c == "{" {
+        let k: i32 = _skip_ws(s, j + 1)
+        if k < n and _slice(s, k, k + 1) == "}" {
+            back 0 - 1
+        }
+        while k < n {
+            let ks: i32 = _skip_ws(s, k)
+            if ks >= n or _slice(s, ks, ks + 1) != "\"" {
+                back 0 - 1
+            }
+            let ke: i32 = _scan_string(s, ks)
+            if ke < 0 {
+                back 0 - 1
+            }
+            let key: string = _unescape(_slice(s, ks + 1, ke - 1))
+            let kc: i32 = _skip_ws(s, ke)
+            if kc >= n or _slice(s, kc, kc + 1) != ":" {
+                back 0 - 1
+            }
+            let vs: i32 = _skip_ws(s, kc + 1)
+            let ve: i32 = _scan_value(s, vs)
+            if ve < 0 {
+                back 0 - 1
+            }
+            if key == seg {
+                if last {
+                    back vs
+                }
+                back _walk(s, vs, segs, idx + 1)
+            }
+            let ka: i32 = _skip_ws(s, ve)
+            if ka >= n {
+                back 0 - 1
+            }
+            let d: string = _slice(s, ka, ka + 1)
+            if d == "," {
+                k = ka + 1
+            } elif d == "}" {
+                back 0 - 1
+            } else {
+                back 0 - 1
+            }
+        }
+        back 0 - 1
+    }
+    if c == "[" {
+        if not _all_digits(seg) {
+            back 0 - 1
+        }
+        let want: i32 = _atoi(seg)
+        let k: i32 = _skip_ws(s, j + 1)
+        if k < n and _slice(s, k, k + 1) == "]" {
+            back 0 - 1
+        }
+        let cur: i32 = 0
+        while k < n {
+            let vs: i32 = _skip_ws(s, k)
+            let ve: i32 = _scan_value(s, vs)
+            if ve < 0 {
+                back 0 - 1
+            }
+            if cur == want {
+                if last {
+                    back vs
+                }
+                back _walk(s, vs, segs, idx + 1)
+            }
+            let ka: i32 = _skip_ws(s, ve)
+            if ka >= n {
+                back 0 - 1
+            }
+            let d: string = _slice(s, ka, ka + 1)
+            if d == "," {
+                k = ka + 1
+                cur = cur + 1
+            } elif d == "]" {
+                back 0 - 1
+            } else {
+                back 0 - 1
+            }
+        }
+        back 0 - 1
+    }
+    back 0 - 1
+}
+
+fn _find_start(s: string, p: string) i32 {
+    if not _valid(s) {
+        back 0 - 1
+    }
+    let segs: []string = _path_segments(p)
+    let st: i32 = _skip_ws(s, 0)
+    if len(segs) == 0 {
+        back st
+    }
+    back _walk(s, st, segs, 0)
+}
+
+fn get(s: string, p: string) string {
+    let st: i32 = _find_start(s, p)
+    if st < 0 {
+        back ""
+    }
+    let en: i32 = _scan_value(s, st)
+    if en < 0 {
+        back ""
+    }
+    back _slice(s, st, en)
+}
+
+fn _decode_raw(raw: string) string {
+    let n: i32 = _blen(raw)
+    if n >= 2 and _slice(raw, 0, 1) == "\"" and _slice(raw, n - 1, n) == "\"" {
+        back _unescape(_slice(raw, 1, n - 1))
+    }
+    if raw == "null" {
+        back ""
+    }
+    back raw
+}
+
+fn get_str(s: string, p: string) string {
+    let raw: string = get(s, p)
+    if raw == "" {
+        back ""
+    }
+    back _decode_raw(raw)
+}
+
+fn get_str_or(s: string, p: string, def: string) string {
+    let raw: string = get(s, p)
+    if raw == "" or raw == "null" {
+        back def
+    }
+    back _decode_raw(raw)
+}
+
+fn get_int(s: string, p: string) i32 {
+    let raw: string = get(s, p)
+    if raw == "" or raw == "null" {
+        back 0
+    }
+    back _parse_int(raw)
+}
+
+fn get_int_or(s: string, p: string, def: i32) i32 {
+    let raw: string = get(s, p)
+    if raw == "" or raw == "null" {
+        back def
+    }
+    back _parse_int(raw)
+}
+
+fn get_f64(s: string, p: string) f64 {
+    let raw: string = get(s, p)
+    if raw == "" or raw == "null" {
+        back 0.0
+    }
+    back _parse_f64(raw)
+}
+
+fn get_bool(s: string, p: string) bool {
+    let raw: string = get(s, p)
+    if raw == "" or raw == "null" {
+        back false
+    }
+    back _parse_bool(raw) == 1
+}
+
+fn has(s: string, p: string) bool {
+    back _find_start(s, p) >= 0
+}
+
+fn kind_at(s: string, p: string) i32 {
+    let raw: string = get(s, p)
+    if raw == "" {
+        back 0
+    }
+    back _type(raw)
+}
+
+fn type_of(s: string, p: string) string {
+    let k: i32 = kind_at(s, p)
+    if k == 1 {
+        back "number"
+    }
+    if k == 2 {
+        back "string"
+    }
+    if k == 3 {
+        back "array"
+    }
+    if k == 4 {
+        back "object"
+    }
+    if k == 5 or k == 6 {
+        back "boolean"
+    }
+    if k == 7 {
+        back "null"
+    }
+    back "missing"
+}
+
+fn array_len(s: string, p: string) i32 {
+    let raw: string = get(s, p)
+    let n: i32 = _blen(raw)
+    if n == 0 {
+        back 0
+    }
+    let i: i32 = _skip_ws(raw, 0)
+    if i >= n or _slice(raw, i, i + 1) != "[" {
+        back 0
+    }
+    let j: i32 = _skip_ws(raw, i + 1)
+    if j < n and _slice(raw, j, j + 1) == "]" {
+        back 0
+    }
+    let count: i32 = 0
+    while j < n {
+        let e: i32 = _scan_value(raw, j)
+        if e < 0 {
+            back count
+        }
+        count = count + 1
+        let k: i32 = _skip_ws(raw, e)
+        if k >= n {
+            back count
+        }
+        let d: string = _slice(raw, k, k + 1)
+        if d == "," {
+            j = k + 1
+        } elif d == "]" {
+            back count
+        } else {
+            back count
+        }
+    }
+    back count
+}
+
+fn object_len(s: string, p: string) i32 {
+    let raw: string = get(s, p)
+    let n: i32 = _blen(raw)
+    if n == 0 {
+        back 0
+    }
+    let i: i32 = _skip_ws(raw, 0)
+    if i >= n or _slice(raw, i, i + 1) != "{" {
+        back 0
+    }
+    let j: i32 = _skip_ws(raw, i + 1)
+    if j < n and _slice(raw, j, j + 1) == "}" {
+        back 0
+    }
+    let count: i32 = 0
+    while j < n {
+        let ks: i32 = _skip_ws(raw, j)
+        if ks >= n or _slice(raw, ks, ks + 1) != "\"" {
+            back count
+        }
+        let ke: i32 = _scan_string(raw, ks)
+        if ke < 0 {
+            back count
+        }
+        let kc: i32 = _skip_ws(raw, ke)
+        if kc >= n or _slice(raw, kc, kc + 1) != ":" {
+            back count
+        }
+        let ve: i32 = _scan_value(raw, kc + 1)
+        if ve < 0 {
+            back count
+        }
+        count = count + 1
+        let ka: i32 = _skip_ws(raw, ve)
+        if ka >= n {
+            back count
+        }
+        let d: string = _slice(raw, ka, ka + 1)
+        if d == "," {
+            j = ka + 1
+        } elif d == "}" {
+            back count
+        } else {
+            back count
+        }
+    }
+    back count
+}
+
+fn keys(s: string, p: string) []string {
+    let r: []string = []
+    let raw: string = get(s, p)
+    let n: i32 = _blen(raw)
+    if n == 0 {
+        back r
+    }
+    let i: i32 = _skip_ws(raw, 0)
+    if i >= n or _slice(raw, i, i + 1) != "{" {
+        back r
+    }
+    let j: i32 = _skip_ws(raw, i + 1)
+    if j < n and _slice(raw, j, j + 1) == "}" {
+        back r
+    }
+    while j < n {
+        let ks: i32 = _skip_ws(raw, j)
+        if ks >= n or _slice(raw, ks, ks + 1) != "\"" {
+            back r
+        }
+        let ke: i32 = _scan_string(raw, ks)
+        if ke < 0 {
+            back r
+        }
+        r = push(r, _unescape(_slice(raw, ks + 1, ke - 1)))
+        let kc: i32 = _skip_ws(raw, ke)
+        if kc >= n or _slice(raw, kc, kc + 1) != ":" {
+            back r
+        }
+        let ve: i32 = _scan_value(raw, kc + 1)
+        if ve < 0 {
+            back r
+        }
+        let ka: i32 = _skip_ws(raw, ve)
+        if ka >= n {
+            back r
+        }
+        let d: string = _slice(raw, ka, ka + 1)
+        if d == "," {
+            j = ka + 1
+        } elif d == "}" {
+            back r
+        } else {
+            back r
+        }
+    }
+    back r
+}
+
+fn elements(s: string, p: string) []string {
+    let r: []string = []
+    let raw: string = get(s, p)
+    let n: i32 = _blen(raw)
+    if n == 0 {
+        back r
+    }
+    let i: i32 = _skip_ws(raw, 0)
+    if i >= n or _slice(raw, i, i + 1) != "[" {
+        back r
+    }
+    let j: i32 = _skip_ws(raw, i + 1)
+    if j < n and _slice(raw, j, j + 1) == "]" {
+        back r
+    }
+    while j < n {
+        let vs: i32 = _skip_ws(raw, j)
+        let ve: i32 = _scan_value(raw, vs)
+        if ve < 0 {
+            back r
+        }
+        r = push(r, _slice(raw, vs, ve))
+        let ka: i32 = _skip_ws(raw, ve)
+        if ka >= n {
+            back r
+        }
+        let d: string = _slice(raw, ka, ka + 1)
+        if d == "," {
+            j = ka + 1
+        } elif d == "]" {
+            back r
+        } else {
+            back r
+        }
+    }
+    back r
+}
+
+fn members(s: string, p: string) map {
+    let m: map = map_new()
+    let raw: string = get(s, p)
+    let n: i32 = _blen(raw)
+    if n == 0 {
+        back m
+    }
+    let i: i32 = _skip_ws(raw, 0)
+    if i >= n or _slice(raw, i, i + 1) != "{" {
+        back m
+    }
+    let j: i32 = _skip_ws(raw, i + 1)
+    if j < n and _slice(raw, j, j + 1) == "}" {
+        back m
+    }
+    while j < n {
+        let ks: i32 = _skip_ws(raw, j)
+        if ks >= n or _slice(raw, ks, ks + 1) != "\"" {
+            back m
+        }
+        let ke: i32 = _scan_string(raw, ks)
+        if ke < 0 {
+            back m
+        }
+        let key: string = _unescape(_slice(raw, ks + 1, ke - 1))
+        let kc: i32 = _skip_ws(raw, ke)
+        if kc >= n or _slice(raw, kc, kc + 1) != ":" {
+            back m
+        }
+        let vs: i32 = _skip_ws(raw, kc + 1)
+        let ve: i32 = _scan_value(raw, vs)
+        if ve < 0 {
+            back m
+        }
+        m[key] = _slice(raw, vs, ve)
+        let ka: i32 = _skip_ws(raw, ve)
+        if ka >= n {
+            back m
+        }
+        let d: string = _slice(raw, ka, ka + 1)
+        if d == "," {
+            j = ka + 1
+        } elif d == "}" {
+            back m
+        } else {
+            back m
+        }
+    }
+    back m
+}
+
+fn array_strings(s: string, p: string) []string {
+    let r: []string = []
+    let es: []string = elements(s, p)
+    let i: i32 = 0
+    while i < len(es) {
+        r = push(r, _decode_raw(es[i]))
+        i = i + 1
+    }
+    back r
+}
+
+fn array_ints(s: string, p: string) []i32 {
+    let r: []i32 = []
+    let es: []string = elements(s, p)
+    let i: i32 = 0
+    while i < len(es) {
+        r = push(r, _parse_int(es[i]))
+        i = i + 1
+    }
+    back r
+}
+
+fn array_f64s(s: string, p: string) []f64 {
+    let r: []f64 = []
+    let es: []string = elements(s, p)
+    let i: i32 = 0
+    while i < len(es) {
+        r = push(r, _parse_f64(es[i]))
+        i = i + 1
+    }
+    back r
+}
+
+fn array_bools(s: string, p: string) []bool {
+    let r: []bool = []
+    let es: []string = elements(s, p)
+    let i: i32 = 0
+    while i < len(es) {
+        if _parse_bool(es[i]) == 1 {
+            r = push(r, true)
+        } else {
+            r = push(r, false)
+        }
+        i = i + 1
+    }
+    back r
+}
+
+fn pretty(s: string) string {
+    let n: i32 = _blen(s)
+    let r: string = ""
+    let ind: i32 = 0
+    let i: i32 = 0
+    while i < n {
+        let c: string = _slice(s, i, i + 1)
+        if _is_ws(c) {
+            i = i + 1
+        } elif c == "\"" {
+            let e: i32 = _scan_string(s, i)
+            if e < 0 {
+                e = n
+            }
+            r = r + _slice(s, i, e)
+            i = e
+        } elif c == "{" or c == "[" {
+            let close: string = "}"
+            if c == "[" {
+                close = "]"
+            }
+            let j: i32 = _skip_ws(s, i + 1)
+            if j < n and _slice(s, j, j + 1) == close {
+                r = r + c + close
+                i = j + 1
+            } else {
+                ind = ind + 1
+                r = r + c + "\n" + _repeat("  ", ind)
+                i = i + 1
+            }
+        } elif c == "}" or c == "]" {
+            ind = ind - 1
+            if ind < 0 {
+                ind = 0
+            }
+            r = r + "\n" + _repeat("  ", ind) + c
+            i = i + 1
+        } elif c == "," {
+            r = r + ",\n" + _repeat("  ", ind)
+            i = i + 1
+        } elif c == ":" {
+            r = r + ": "
+            i = i + 1
+        } else {
+            r = r + c
+            i = i + 1
+        }
+    }
+    back r
+}
+
+fn compact(s: string) string {
+    let n: i32 = _blen(s)
+    let r: string = ""
+    let i: i32 = 0
+    while i < n {
+        let c: string = _slice(s, i, i + 1)
+        if _is_ws(c) {
+            i = i + 1
+        } elif c == "\"" {
+            let e: i32 = _scan_string(s, i)
+            if e < 0 {
+                e = n
+            }
+            r = r + _slice(s, i, e)
+            i = e
+        } else {
+            r = r + c
+            i = i + 1
+        }
+    }
+    back r
+}
